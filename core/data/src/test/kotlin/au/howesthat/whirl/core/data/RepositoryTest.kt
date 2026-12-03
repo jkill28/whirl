@@ -207,15 +207,17 @@ class RepositoryTest {
     }
 
     @Test
-    fun `refresher throttles manual refreshes to one per 10 seconds`() = runTest {
+    fun `refresher forces manual refreshes immediately and throttles resume refreshes to 10 seconds`() = runTest {
         val refresher = Refresher(db.fetchLogDao(), clock)
         var calls = 0
         assertTrue(refresher.refresh("k", MaxAge.THREAD_LISTS, force = true) { calls++ })
+        clock.now = clock.now.plusSeconds(1)
+        assertTrue(refresher.refresh("k", MaxAge.THREAD_LISTS, force = true) { calls++ }, "manual refresh is never throttled")
         clock.now = clock.now.plusSeconds(5)
-        assertFalse(refresher.refresh("k", MaxAge.THREAD_LISTS, force = true) { calls++ })
+        assertFalse(refresher.refresh("k", MaxAge.RESUME, force = false) { calls++ }, "resume refresh throttled within 10 s")
         clock.now = clock.now.plusSeconds(6)
-        assertTrue(refresher.refresh("k", MaxAge.THREAD_LISTS, force = true) { calls++ })
-        assertEquals(2, calls)
+        assertTrue(refresher.refresh("k", MaxAge.RESUME, force = false) { calls++ }, "resume refresh runs after 10 s")
+        assertEquals(3, calls)
         db.fetchLogDao().put(FetchLogEntity("k", 0))
         assertTrue(refresher.refresh("k", MaxAge.THREAD_LISTS, force = false) { calls++ })
     }

@@ -3,6 +3,7 @@ package au.howesthat.whirl.feature.threadlist
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import au.howesthat.whirl.core.data.ForumRepository
+import au.howesthat.whirl.core.data.MaxAge
 import au.howesthat.whirl.core.data.OpenedFrom
 import au.howesthat.whirl.core.data.SettingsRepository
 import au.howesthat.whirl.core.data.WatchAction
@@ -38,6 +39,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -58,10 +60,12 @@ class ListViewModelTest {
     /** A list whose fetches wait until the test completes them. */
     private class Blocking(deps: ListDeps) : ListViewModel(deps, OpenedFrom.LIST) {
         val calls = mutableListOf<CompletableDeferred<Unit>>()
+        val requests = mutableListOf<Pair<Boolean, Duration>>()
         var cancelled = 0
-        override suspend fun fetch(force: Boolean) {
+        override suspend fun fetch(force: Boolean, maxAge: Duration) {
             val gate = CompletableDeferred<Unit>()
             calls += gate
+            requests += force to maxAge
             try {
                 gate.await()
             } catch (e: CancellationException) {
@@ -109,5 +113,21 @@ class ListViewModelTest {
         watched.perform(WatchAction.WATCH, listOf(row.id))
         vm.watchedIds.first { row.id in it }
         assertEquals(listOf(WatchAction.UNWATCH), vm.watchActions(row))
+    }
+
+    @Test
+    fun `onShown uses resume max age while manual refresh forces`() = TestScope(dispatcher).runTest {
+        val vm = Blocking(deps)
+        vm.onShown()
+        advanceUntilIdle()
+        vm.calls.last().complete(Unit)
+        advanceUntilIdle()
+
+        vm.refresh()
+        advanceUntilIdle()
+        vm.calls.last().complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(false to MaxAge.RESUME, true to MaxAge.THREAD_LISTS), vm.requests)
     }
 }

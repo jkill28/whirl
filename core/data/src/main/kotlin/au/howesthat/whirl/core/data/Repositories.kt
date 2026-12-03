@@ -25,6 +25,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
 
 data class ForumListItem(val forum: Forum, val isFavourite: Boolean, val isPrivate: Boolean)
 
@@ -110,7 +111,7 @@ class LatestThreadsRepository @Inject constructor(
 
     val threads: Flow<Cached<List<ThreadSummary>>> = observeApiList(dao, log, ThreadSource.LATEST, KEY, LOG_KEY)
 
-    suspend fun refresh(force: Boolean = false) = refresher.refresh(LOG_KEY, MaxAge.THREAD_LISTS, force) {
+    suspend fun refresh(force: Boolean = false, maxAge: Duration = MaxAge.THREAD_LISTS) = refresher.refresh(LOG_KEY, maxAge, force) {
         dao.replaceApiList(ThreadSource.LATEST, KEY, api.threads(count = 100).map { it.toColumns() })
     }
 
@@ -136,9 +137,10 @@ class ForumThreadsRepository @Inject constructor(
     fun threads(forumId: Int): Flow<Cached<List<ThreadSummary>>> =
         observeApiList(dao, log, ThreadSource.FORUM, forumId.toString(), logKey(forumId))
 
-    suspend fun refresh(forumId: Int, force: Boolean = false) = refresher.refresh(logKey(forumId), MaxAge.THREAD_LISTS, force) {
-        dao.replaceApiList(ThreadSource.FORUM, forumId.toString(), api.threads(listOf(forumId), count = 100).map { it.toColumns() })
-    }
+    suspend fun refresh(forumId: Int, force: Boolean = false, maxAge: Duration = MaxAge.THREAD_LISTS) =
+        refresher.refresh(logKey(forumId), maxAge, force) {
+            dao.replaceApiList(ThreadSource.FORUM, forumId.toString(), api.threads(listOf(forumId), count = 100).map { it.toColumns() })
+        }
 
     private fun logKey(forumId: Int) = "forum-api:$forumId"
 }
@@ -156,11 +158,12 @@ class RecentRepository @Inject constructor(
     fun threads(days: Int): Flow<Cached<List<ThreadSummary>>> = observeApiList(dao, log, ThreadSource.RECENT, KEY, logKey(days))
 
     /** A changed history length is a different list, so it fetches at once. */
-    suspend fun refresh(days: Int, force: Boolean = false) = refresher.refresh(logKey(days), MaxAge.THREAD_LISTS, force) {
-        dao.replaceApiList(ThreadSource.RECENT, KEY, api.recent(days).map { it.toColumns() })
-        // Only the latest history length's list is stored, so older lengths must refetch.
-        log.deleteMatching("recent:%")
-    }
+    suspend fun refresh(days: Int, force: Boolean = false, maxAge: Duration = MaxAge.THREAD_LISTS) =
+        refresher.refresh(logKey(days), maxAge, force) {
+            dao.replaceApiList(ThreadSource.RECENT, KEY, api.recent(days).map { it.toColumns() })
+            // Only the latest history length's list is stored, so older lengths must refetch.
+            log.deleteMatching("recent:%")
+        }
 
     private fun logKey(days: Int) = "recent:$days"
 

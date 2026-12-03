@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
+import kotlin.time.Duration
 
 @Serializable
 data class UserRoute(val userId: Long)
@@ -77,7 +78,7 @@ class UserViewModel @Inject constructor(
 
     fun profileUrl(): String = WhirlpoolUrls().user(userId).toString()
 
-    override suspend fun fetch(force: Boolean) {
+    override suspend fun fetch(force: Boolean, maxAge: Duration) {
         repo.refresh(userId, force)
     }
 }

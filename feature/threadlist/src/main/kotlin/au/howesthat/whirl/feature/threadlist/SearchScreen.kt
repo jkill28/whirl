@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
+import kotlin.time.Duration
 
 /** Thread-title search, optionally scoped to a forum (and group), as the forum screen's search box did in 2.14.12. */
 @Serializable
@@ -127,8 +128,8 @@ class SearchViewModel @Inject constructor(
 
     fun browserUrl(): String? = _search.value?.let { WhirlpoolUrls().searchList(it.query, it.forumId, it.groupId, it.searchIn, it.page).toString() }
 
-    override suspend fun fetch(force: Boolean) {
-        _search.value?.let { repo.refresh(it, force) }
+    override suspend fun fetch(force: Boolean, maxAge: Duration) {
+        _search.value?.let { repo.refresh(it, force, maxAge) }
     }
 
     private companion object {

@@ -21,8 +21,8 @@ object MaxAge {
     val FORUMS = 7.days
     /** Thread pages render from the cache at once and refetch when older than this. */
     val THREAD_PAGE = 1.minutes
-    /** A manual refresh inside this window reuses the last result. */
-    val MANUAL_THROTTLE = 10.seconds
+    /** Automatic refreshes on screen resume reuse a result fetched within this window. */
+    val RESUME = 10.seconds
 }
 
 /**
@@ -35,7 +35,7 @@ class Refresher(private val log: FetchLogDao?, private val clock: Clock) {
     private fun lock(key: String) = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
 
     /**
-     * Runs [fetch] if [key] is older than [maxAge], or if [force] and older than [MaxAge.MANUAL_THROTTLE].
+     * Runs [fetch] if [force] is true or [key] is older than [maxAge].
      * Returns true if it fetched. Errors propagate and leave the old timestamp in place.
      */
     suspend fun refresh(key: String, maxAge: Duration, force: Boolean, fetch: suspend () -> Unit): Boolean {
@@ -60,7 +60,8 @@ class Refresher(private val log: FetchLogDao?, private val clock: Clock) {
     }
 
     private fun isFresh(fetchedAt: Long?, maxAge: Duration, force: Boolean): Boolean {
+        if (force) return false
         val age = fetchedAt?.let { (clock.millis() - it).coerceAtLeast(0) } ?: return false
-        return age < (if (force) MaxAge.MANUAL_THROTTLE else maxAge).inWholeMilliseconds
+        return age < maxAge.inWholeMilliseconds
     }
 }

@@ -23,7 +23,14 @@ object WhirlpoolHttp {
     fun client(userAgent: String): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
-        .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", userAgent).build()) }
+        .addInterceptor { chain ->
+            chain.proceed(
+                chain.request().newBuilder()
+                    .header("User-Agent", userAgent)
+                    .header("Cache-Control", "no-cache")
+                    .build(),
+            )
+        }
         .build()
 }
 

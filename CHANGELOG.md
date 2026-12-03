@@ -2,6 +2,11 @@
 
 Release notes for each tag are taken from the matching `## vX.Y.Z` section below by the release workflow.
 
+## v1.0.3
+- Forum pages: merge the forum's live API thread list into page 1 so newly created and recently bumped threads appear straight away even when cached logged-out forum HTML lags behind.
+- Thread lists: manual pull-to-refresh and refresh button taps always fetch immediately (no 10-second throttle); Forum, Latest, Recent, and Popular screens now refresh on resume like Watched.
+- Network & UI: send `Cache-Control: no-cache` on requests and keep newly prepended threads visible at the top of unsectioned forum lists.
+
 ## v1.0.2
 - Settings: choose where public forum threads open (First page, Last page, or Last post) and where watched threads open (First unread post, Top of last read page, or Last post).
 - Thread view: added "Last post" to the menu alongside "Last page" to jump straight to the last post.

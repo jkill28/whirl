@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -29,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,6 +120,19 @@ fun ThreadListBody(
     val now = Instant.now()
     // Read so rows recompose when a watch action changes what they offer.
     val watchedIds by viewModel.watchedIds.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val firstThreadId = sections?.firstOrNull()?.items?.firstOrNull()?.id?.value
+    var previousFirstThreadId by remember { mutableStateOf(firstThreadId) }
+    LaunchedEffect(firstThreadId) {
+        val prev = previousFirstThreadId
+        if (prev != null && firstThreadId != null && firstThreadId != prev) {
+            val firstVisibleKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+            if (listState.firstVisibleItemScrollOffset == 0 && (firstVisibleKey == "top" || firstVisibleKey == "0-$prev")) {
+                listState.scrollToItem(0)
+            }
+        }
+        previousFirstThreadId = firstThreadId
+    }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
         when {
             sections == null && error != null -> ErrorState(
@@ -126,8 +141,9 @@ fun ThreadListBody(
                 modifier = Modifier.fillMaxWidth(),
                 onOpenInBrowser = browserUrl?.let { url -> { browser(url) } },
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                header?.invoke(this)
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (header != null) header.invoke(this)
+                else item(key = "top") { Spacer(Modifier) }
                 if (error != null) {
                     item(key = "error") {
                         Text(

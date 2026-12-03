@@ -1,0 +1,3 @@
+- Newly created and bumped threads now show up immediately on forum pages by merging the live API list into page 1
+- Manual refresh now always fetches immediately without a 10-second throttle, and thread lists refresh on resume
+- Newly prepended threads stay visible at the top of forum lists on refresh

@@ -14,6 +14,7 @@ import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
 
 /** A scraped thread table: one forum page, Popular, or one page of search results (list view). */
 sealed interface ScrapedList {
@@ -57,8 +58,8 @@ class ScrapedListRepository @Inject constructor(
      * Fetches [list] unless it is fresh. A forum page that needs a web login throws [WhirlpoolError.NotSignedIn] and
      * marks its forum private; an unreadable page throws [WhirlpoolError.Drift].
      */
-    suspend fun refresh(list: ScrapedList, force: Boolean = false): Boolean =
-        refresher.refresh(list.toString(), MaxAge.THREAD_LISTS, force, lastFetched = { cache.value[list]?.updatedAt?.toEpochMilli() }) {
+    suspend fun refresh(list: ScrapedList, force: Boolean = false, maxAge: Duration = MaxAge.THREAD_LISTS): Boolean =
+        refresher.refresh(list.toString(), maxAge, force, lastFetched = { cache.value[list]?.updatedAt?.toEpochMilli() }) {
             val page = try {
                 parseOrDrift { ThreadListParser.parse(web.get(list.url(web.urls))) }
             } catch (e: WhirlpoolError.NotSignedIn) {

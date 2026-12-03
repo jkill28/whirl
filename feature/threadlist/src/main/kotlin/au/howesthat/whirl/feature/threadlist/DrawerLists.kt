@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 import javax.inject.Inject
+import kotlin.time.Duration
 
 /** Sections plus when they were fetched (null = never). */
 data class ListState(val sections: List<Section>?, val updatedAt: Instant?)
@@ -77,12 +78,8 @@ class LatestViewModel @Inject constructor(deps: ListDeps, private val repo: Late
     ListViewModel(deps, OpenedFrom.LIST) {
     val state = stateOf(repo.threads.toListState { list -> groupByForum(list.map { it.toItem() }) })
 
-    init {
-        refresh(force = false)
-    }
-
-    override suspend fun fetch(force: Boolean) {
-        repo.refresh(force)
+    override suspend fun fetch(force: Boolean, maxAge: Duration) {
+        repo.refresh(force, maxAge)
     }
 }
 
@@ -111,13 +108,12 @@ class RecentViewModel @Inject constructor(private val deps: ListDeps, private va
     )
 
     init {
-        refresh(force = false)
         // A changed history length is a different list.
         viewModelScope.launch { deps.settings.settings.map { it.recentHistoryDays }.distinctUntilChanged().drop(1).collect { refresh(force = false) } }
     }
 
-    override suspend fun fetch(force: Boolean) {
-        repo.refresh(deps.settings.settings.first().recentHistoryDays, force)
+    override suspend fun fetch(force: Boolean, maxAge: Duration) {
+        repo.refresh(deps.settings.settings.first().recentHistoryDays, force, maxAge)
     }
 }
 
@@ -133,12 +129,8 @@ class PopularViewModel @Inject constructor(deps: ListDeps, private val repo: Scr
     ListViewModel(deps, OpenedFrom.LIST) {
     val state = stateOf(repo.observe(ScrapedList.Popular).toListState { page -> sectionsOf(page.rows.map { it.toItem(null) }, sectioned = true) })
 
-    init {
-        refresh(force = false)
-    }
-
-    override suspend fun fetch(force: Boolean) {
-        repo.refresh(ScrapedList.Popular, force)
+    override suspend fun fetch(force: Boolean, maxAge: Duration) {
+        repo.refresh(ScrapedList.Popular, force, maxAge)
     }
 }
 
@@ -164,6 +156,10 @@ private fun SimpleList(
     val state by stateFlow.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onShown()
+        onPauseOrDispose {}
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -210,19 +206,13 @@ class WatchedViewModel @Inject constructor(deps: ListDeps, private val repo: Wat
         .map { cached -> cached.value.count { it.unreadCount > 0 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    /**
-     * Watched is checked every time it comes on screen: opening the app, returning to it, or coming back from a
-     * thread. One API call, at most every 10 s (the manual refresh throttle); the list shows from the cache meanwhile.
-     */
-    fun onShown() = refresh(force = true)
-
     fun showUnreadOnly(unread: Boolean) {
         _unreadOnly.value = unread
         refresh(force = false)
     }
 
-    override suspend fun fetch(force: Boolean) {
-        repo.refresh(_unreadOnly.value, force)
+    override suspend fun fetch(force: Boolean, maxAge: Duration) {
+        repo.refresh(_unreadOnly.value, force, maxAge)
     }
 }
 

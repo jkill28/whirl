@@ -56,6 +56,7 @@ class WhirlpoolApiTest {
         assertEquals("json", url.queryParameter("output"))
         assertEquals("user", url.queryParameter("get"))
         assertEquals("Whirl/test", request.headers["User-Agent"])
+        assertEquals("no-cache", request.headers["Cache-Control"])
     }
 
     @Test

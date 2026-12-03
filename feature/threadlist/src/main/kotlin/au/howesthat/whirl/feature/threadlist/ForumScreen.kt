@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
@@ -47,13 +48,13 @@ import au.howesthat.whirl.core.data.OpenedFrom
 import au.howesthat.whirl.core.data.ScrapedList
 import au.howesthat.whirl.core.data.ScrapedListRepository
 import au.howesthat.whirl.core.model.ForumGroup
-import au.howesthat.whirl.core.model.ThreadId
 import au.howesthat.whirl.core.network.WhirlpoolUrls
 import au.howesthat.whirl.core.ui.NavIcon
 import au.howesthat.whirl.core.ui.NavIconButton
 import au.howesthat.whirl.core.ui.PagePickerDialog
 import au.howesthat.whirl.core.ui.rememberOpenInBrowser
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +71,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
+import kotlin.time.Duration
 
 /** A forum's thread list, optionally narrowed to a group. */
 @Serializable
@@ -111,23 +113,25 @@ class ForumViewModel @Inject constructor(
 
     private val apiList = apiThreads.threads(forumId)
 
-    // Scraped pages always look read; the API's UNREAD flag covers the forum's 100 most recently active threads.
-    private val unreadIds: StateFlow<Set<ThreadId>> = apiList
-        .map { cached -> cached.value.filter { it.isUnread }.mapTo(mutableSetOf()) { it.id } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
-
     val privateState: StateFlow<ListState> = apiList
         .map { cached -> ListState(cached.updatedAt?.let { listOf(Section(null, cached.value.map { it.toItem() })) }, cached.updatedAt) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListState(null, null))
 
     fun page(page: Int): Flow<ListState> = _group.flatMapLatest { group ->
-        combine(scraped.observe(ScrapedList.ForumPage(forumId, page, group)), unreadIds) { cached, unread ->
-            ListState(cached?.value?.rows?.map { it.toItem(cached.value.forum, unread) }?.let { listOf(Section(null, it)) }, cached?.updatedAt)
+        combine(scraped.observe(ScrapedList.ForumPage(forumId, page, group)), apiList) { cached, api ->
+            val pageData = cached?.value ?: return@combine ListState(null, null)
+            val items = if (page == 1) {
+                mergeForumPage1(pageData, api.value, group)
+            } else {
+                val unread = api.value.filter { it.isUnread }.mapTo(mutableSetOf()) { it.id }
+                pageData.rows.map { it.toItem(pageData.forum, unread) }
+            }
+            val updatedAt = listOfNotNull(cached.updatedAt, api.updatedAt).maxOrNull()
+            ListState(listOf(Section(null, items)), updatedAt)
         }
     }
 
     init {
-        refresh(force = false)
         // A forum found to be private switches to the API list.
         viewModelScope.launch { isPrivate.drop(1).distinctUntilChanged().collect { refresh(force = false) } }
     }
@@ -151,19 +155,26 @@ class ForumViewModel @Inject constructor(
     /** Posting stays in the browser, where the user is logged in to Whirlpool. */
     fun newThreadUrl(): String = WhirlpoolUrls().newThread(forumId).toString()
 
-    override suspend fun fetch(force: Boolean) {
+    override suspend fun fetch(force: Boolean, maxAge: Duration) {
         if (isPrivate.value) {
-            apiThreads.refresh(forumId, force)
+            apiThreads.refresh(forumId, force, maxAge)
             return
         }
         val list = ScrapedList.ForumPage(forumId, currentPage.value, _group.value)
-        scraped.refresh(list, force)
+        scraped.refresh(list, force, maxAge)
         scraped.observe(list).first()?.value?.let { page ->
             _pageCount.value = page.pageCount
             if (page.groups.isNotEmpty()) _groups.value = page.groups
         }
-        // The unread overlay is a nicety: a failure here must not hide the page.
-        runCatching { apiThreads.refresh(forumId, force) }
+        // The live API list adds unread flags and fills in newly posted threads that cached HTML may lag behind on;
+        // a failure here must not hide the scraped page.
+        try {
+            apiThreads.refresh(forumId, force, maxAge)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep the scraped page visible if the API call fails.
+        }
     }
 }
 
@@ -181,6 +192,10 @@ fun ForumScreen(navIcon: NavIcon, nav: ThreadListNav, viewModel: ForumViewModel 
     val pager = rememberPagerState { if (isPrivate) 1 else pageCount }
     var picking by remember { mutableStateOf(false) }
 
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onShown()
+        onPauseOrDispose {}
+    }
     LaunchedEffect(pager.settledPage) { viewModel.showPage(pager.settledPage + 1) }
     LaunchedEffect(group) { pager.scrollToPage(0) }
 

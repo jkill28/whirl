@@ -100,9 +100,9 @@ class WatchedRepository @Inject constructor(
 
     fun isWatched(id: ThreadId): Flow<Boolean> = watchedIds.map { id in it }
 
-    suspend fun refresh(unreadOnly: Boolean, force: Boolean = false): Boolean {
+    suspend fun refresh(unreadOnly: Boolean, force: Boolean = false, maxAge: Duration = MaxAge.THREAD_LISTS): Boolean {
         val key = key(unreadOnly)
-        return refresher.refresh(logKey(key), MaxAge.THREAD_LISTS, force) {
+        return refresher.refresh(logKey(key), maxAge, force) {
             val list = api.watched(unreadOnly).map { it.toColumns() }
             mutex.withLock {
                 dao.replaceWatchedList(key, list)

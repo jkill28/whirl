@@ -3,6 +3,7 @@ package au.howesthat.whirl.feature.threadlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import au.howesthat.whirl.core.data.ForumRepository
+import au.howesthat.whirl.core.data.MaxAge
 import au.howesthat.whirl.core.data.OpenThread
 import au.howesthat.whirl.core.data.OpenedFrom
 import au.howesthat.whirl.core.data.Settings
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.time.Duration
 
 /** What every thread list needs to decide how a tap opens a thread and which watch actions a row offers. */
 class ListDeps @Inject constructor(val settings: SettingsRepository, val forums: ForumRepository, val watched: WatchedRepository)
@@ -40,7 +42,7 @@ abstract class ListViewModel(private val deps: ListDeps, private val from: Opene
     /** The last refresh's failure; the cached list (if any) stays on screen. */
     val error: StateFlow<Throwable?> = _error.asStateFlow()
 
-    protected abstract suspend fun fetch(force: Boolean)
+    protected abstract suspend fun fetch(force: Boolean, maxAge: Duration = MaxAge.THREAD_LISTS)
 
     init {
         // Outside Watched, the rows only know what is watched if the All list has been fetched.
@@ -53,12 +55,12 @@ abstract class ListViewModel(private val deps: ListDeps, private val from: Opene
      * Refreshes what is on screen. The latest call wins: a page swipe or tab change during a fetch cancels it, so the
      * new page always loads (ignoring calls while busy left it blank).
      */
-    fun refresh(force: Boolean = true) {
+    fun refresh(force: Boolean = true, maxAge: Duration = MaxAge.THREAD_LISTS) {
         refreshJob?.cancel()
         _refreshing.value = true
         val job = viewModelScope.launch {
             try {
-                fetch(force)
+                fetch(force, maxAge)
                 _error.value = null
             } catch (e: CancellationException) {
                 throw e
@@ -70,6 +72,9 @@ abstract class ListViewModel(private val deps: ListDeps, private val from: Opene
         // Only the newest job clears the indicator, not one it cancelled.
         job.invokeOnCompletion { if (refreshJob === job) _refreshing.value = false }
     }
+
+    /** Refreshes when the screen appears or resumes, throttled to [MaxAge.RESUME]. */
+    fun onShown() = refresh(force = false, maxAge = MaxAge.RESUME)
 
     fun open(item: ThreadItem): OpenThread? {
         val id = item.openId ?: return null
