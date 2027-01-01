@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
             WhirlTheme(darkTheme = dark, dynamicColor = loaded.settings.dynamicColor, textScale = loaded.settings.textScale.factor) {
                 val account by viewModel.account.collectAsStateWithLifecycle()
                 val alert by viewModel.alert.collectAsStateWithLifecycle()
+                val challenge by viewModel.pendingChallenge.collectAsStateWithLifecycle()
                 if (!loaded.setupDone) {
                     // Finishing setup or signing out flips setupDone, which swaps between these two trees.
                     SetupScreen(onFinished = {})
@@ -87,8 +88,19 @@ class MainActivity : ComponentActivity() {
                         WatchSnackbars(host, viewModel.watchEvents, viewModel::undo, viewModel::commit)
                     }
                 }
+                challenge?.let { CloudflareChallengeDialog(it) }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.setChallengeUiAvailable(true)
+    }
+
+    override fun onStop() {
+        viewModel.setChallengeUiAvailable(false)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

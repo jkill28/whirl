@@ -34,6 +34,7 @@ class WhirlpoolApi(
     private val apiKey: suspend () -> String?,
     private val baseUrl: HttpUrl = "https://whirlpool.net.au/api/".toHttpUrl(),
     private val retry: RetryPolicy = RetryPolicy(),
+    private val challengeSolver: ChallengeSolver = ChallengeSolver.NONE,
 ) {
     private val _alert = MutableStateFlow("")
 
@@ -125,7 +126,7 @@ class WhirlpoolApi(
             .apply { if (gets.isNotEmpty()) addEncodedQueryParameter("get", gets.joinToString("+")) }
             .apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }
             .build()
-        val response = client.fetch(Request.Builder().url(url).build(), retry)
+        val response = client.fetch(Request.Builder().url(url).build(), retry, challengeSolver)
         val env = try {
             json.decodeFromString(ApiEnvelope.serializer(), response.body)
         } catch (e: SerializationException) {

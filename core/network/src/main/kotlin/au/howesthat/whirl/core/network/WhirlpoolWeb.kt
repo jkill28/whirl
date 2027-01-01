@@ -12,17 +12,18 @@ class WhirlpoolWeb(
     private val client: OkHttpClient,
     val urls: WhirlpoolUrls = WhirlpoolUrls(),
     private val retry: RetryPolicy = RetryPolicy(),
+    private val challengeSolver: ChallengeSolver = ChallengeSolver.NONE,
 ) {
     /** Returns the page body. "Not signed in" pages come back as 200 and are recognised by the parsers. */
     suspend fun get(url: HttpUrl): String {
-        val response = client.fetch(Request.Builder().url(url).build(), retry)
+        val response = client.fetch(Request.Builder().url(url).build(), retry, challengeSolver)
         if (response.code !in 200..299) throw WhirlpoolError.Api("HTTP ${response.code}", response.code)
         return response.body
     }
 
     /** Follows [url]'s redirects (whrl.pl short links, the reply locator) and returns where they end. */
     suspend fun resolve(url: HttpUrl): HttpUrl {
-        val response = client.fetch(Request.Builder().url(url).build(), retry)
+        val response = client.fetch(Request.Builder().url(url).build(), retry, challengeSolver)
         if (response.code !in 200..299) throw WhirlpoolError.Api("HTTP ${response.code}", response.code)
         return response.finalUrl
     }

@@ -1,0 +1,1 @@
+- Added an in-app Cloudflare verification prompt so Whirl keeps working when Whirlpool challenges requests (such as when traveling overseas)

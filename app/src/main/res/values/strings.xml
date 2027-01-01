@@ -27,4 +27,6 @@
     <string name="watch_failed">Could not watch the thread: %1$s</string>
     <string name="mark_read_failed">Could not mark the thread read: %1$s</string>
     <string name="unwatch_failed">Could not unwatch the thread: %1$s</string>
+    <string name="challenge_title">Verifying with Cloudflare</string>
+    <string name="challenge_cancel">Cancel</string>
 </resources>

@@ -2,6 +2,9 @@
 
 Release notes for each tag are taken from the matching `## vX.Y.Z` section below by the release workflow.
 
+## v1.0.4
+- Cloudflare protection: when Whirlpool serves a Cloudflare challenge (such as when travelling outside Australia), Whirl now opens an in-app verification prompt, stores the Cloudflare clearance cookie, and retries the request automatically.
+
 ## v1.0.3
 - Forum pages: merge the forum's live API thread list into page 1 so newly created and recently bumped threads appear straight away even when cached logged-out forum HTML lags behind.
 - Thread lists: manual pull-to-refresh and refresh button taps always fetch immediately (no 10-second throttle); Forum, Latest, Recent, and Popular screens now refresh on resume like Watched.

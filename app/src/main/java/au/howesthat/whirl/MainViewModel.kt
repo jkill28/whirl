@@ -2,6 +2,7 @@ package au.howesthat.whirl
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import au.howesthat.whirl.core.data.CloudflareChallengeCoordinator
 import au.howesthat.whirl.core.data.PendingWatch
 import au.howesthat.whirl.core.data.Settings
 import au.howesthat.whirl.core.data.SettingsRepository
@@ -31,6 +32,7 @@ class MainViewModel @Inject constructor(
     api: WhirlpoolApi,
     private val watched: WatchedRepository,
     private val threadPages: ThreadPageRepository,
+    private val challengeCoordinator: CloudflareChallengeCoordinator,
 ) : ViewModel() {
     /** Null until settings are read, which keeps the splash screen up. */
     val state: StateFlow<MainState?> = combine(settings.settings, settings.isSetupDone, ::MainState)
@@ -88,4 +90,8 @@ class MainViewModel @Inject constructor(
     suspend fun undo(p: PendingWatch) = watched.undo(p)
 
     fun commit(p: PendingWatch) = watched.commit(p)
+
+    val pendingChallenge = challengeCoordinator.pending
+
+    fun setChallengeUiAvailable(available: Boolean) = challengeCoordinator.setUiAvailable(available)
 }
